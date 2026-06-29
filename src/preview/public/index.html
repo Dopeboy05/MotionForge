@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MotionForge Preview</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #1a1a2e; color: #eee; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+    header { padding: 12px 20px; background: #16213e; display: flex; align-items: center; gap: 16px; }
+    header h1 { font-size: 16px; font-weight: 600; color: #e94560; }
+    header .info { font-size: 12px; color: #aaa; }
+    .preview-area { flex: 1; display: flex; justify-content: center; align-items: center; padding: 20px; overflow: hidden; }
+    .preview-area img { max-width: 100%; max-height: 100%; border: 1px solid #333; image-rendering: pixelated; }
+    .controls { padding: 12px 20px; background: #16213e; display: flex; align-items: center; gap: 12px; }
+    .controls input[type="range"] { flex: 1; accent-color: #e94560; }
+    .controls input[type="number"] { width: 70px; background: #0f3460; border: 1px solid #333; color: #eee; padding: 4px 8px; border-radius: 4px; }
+    .controls button { background: #e94560; color: white; border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+    .controls button:hover { background: #c73854; }
+    .controls .label { font-size: 12px; color: #aaa; min-width: 80px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ MotionForge</h1>
+    <span class="info" id="comp-info">Loading...</span>
+  </header>
+
+  <div class="preview-area">
+    <img id="frame-img" src="/frame/0" alt="Preview frame">
+  </div>
+
+  <div class="controls">
+    <button id="play-btn">▶ Play</button>
+    <span class="label">Frame: <span id="frame-num">0</span></span>
+    <input type="range" id="scrubber" min="0" max="100" value="0">
+    <input type="number" id="frame-input" value="0" min="0">
+    <span class="label" id="time-label">0.00s</span>
+  </div>
+
+  <script>
+    let totalFrames = 100;
+    let fps = 30;
+    let playing = false;
+    let currentFrame = 0;
+    let playInterval = null;
+
+    const img = document.getElementById('frame-img');
+    const scrubber = document.getElementById('scrubber');
+    const frameInput = document.getElementById('frame-input');
+    const frameNum = document.getElementById('frame-num');
+    const timeLabel = document.getElementById('time-label');
+    const playBtn = document.getElementById('play-btn');
+    const compInfo = document.getElementById('comp-info');
+
+    // Fetch composition info
+    fetch('/info').then(r => r.json()).then(info => {
+      totalFrames = info.totalFrames;
+      fps = info.fps;
+      scrubber.max = totalFrames - 1;
+      frameInput.max = totalFrames - 1;
+      compInfo.textContent = `${info.width}x${info.height} @ ${fps}fps | ${info.duration}s | ${totalFrames} frames`;
+    });
+
+    function goToFrame(f) {
+      currentFrame = Math.max(0, Math.min(totalFrames - 1, f));
+      img.src = `/frame/${currentFrame}?t=${Date.now()}`;
+      scrubber.value = currentFrame;
+      frameInput.value = currentFrame;
+      frameNum.textContent = currentFrame;
+      timeLabel.textContent = (currentFrame / fps).toFixed(2) + 's';
+    }
+
+    scrubber.addEventListener('input', () => goToFrame(parseInt(scrubber.value)));
+    frameInput.addEventListener('change', () => goToFrame(parseInt(frameInput.value)));
+
+    playBtn.addEventListener('click', () => {
+      playing = !playing;
+      playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+      if (playing) {
+        playInterval = setInterval(() => {
+          currentFrame = (currentFrame + 1) % totalFrames;
+          goToFrame(currentFrame);
+        }, 1000 / fps);
+      } else {
+        clearInterval(playInterval);
+      }
+    });
+
+    // WebSocket for live reload
+    const ws = new WebSocket(`ws://${location.host}`);
+    ws.onmessage = (e) => {
+      if (e.data === 'reload') goToFrame(currentFrame);
+    };
+  </script>
+</body>
+</html>
